@@ -1,0 +1,253 @@
+:root {
+  --bg-panel: rgba(18, 22, 31, 0.92);
+  --bg-panel-solid: #12161f;
+  --bg-surface: #1a2130;
+  --bg-hover: rgba(255, 255, 255, 0.1);
+  --bg-active: rgba(56, 189, 248, 0.22);
+  --border-subtle: rgba(255, 255, 255, 0.12);
+  --border-accent: rgba(56, 189, 248, 0.65);
+  --text-primary: #f1f5f9;
+  --text-secondary: #94a3b8;
+  --accent: #07c160;
+  --accent-strong: #07c160;
+  --accent-hover: #06ad56;
+  --wechat-toolbar-bg: rgba(250, 250, 250, 0.96);
+  --wechat-toolbar-border: rgba(0, 0, 0, 0.12);
+  --wechat-toolbar-text: #222222;
+  --wechat-toolbar-hover: rgba(0, 0, 0, 0.07);
+  --wechat-toolbar-active-bg: rgba(7, 193, 96, 0.14);
+  --danger: #fa5151;
+  --success: #07c160;
+  --warning: #ffc300;
+  --shadow-float: 0 12px 32px rgba(0, 0, 0, 0.45), 0 2px 8px rgba(0, 0, 0, 0.3);
+  --radius-sm: 6px;
+  --radius-md: 10px;
+  --radius-lg: 14px;
+  --font-sans: 'Segoe UI Variable', 'Segoe UI', 'Microsoft YaHei UI', system-ui, -apple-system, sans-serif;
+  --font-mono: 'Cascadia Mono', 'Consolas', 'JetBrains Mono', monospace;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
+
+html,
+body,
+#root {
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  background: transparent;
+  color: var(--text-primary);
+  font-family: var(--font-sans);
+  font-size: 13px;
+  line-height: 1.4;
+  user-select: none;
+  -webkit-font-smoothing: antialiased;
+}
+
+button,
+input,
+select,
+textarea {
+  font-family: inherit;
+  color: inherit;
+}
+
+button {
+  border: none;
+  background: transparent;
+  cursor: pointer;
+  outline: none;
+}
+
+button:disabled {
+  opacity: 0.4;
+  cursor: not-allowed;
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+/* 微信截屏风格浅色清爽悬浮工具栏 */
+.wechat-panel {
+  background: var(--wechat-toolbar-bg);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  border: 1px solid var(--wechat-toolbar-border);
+  box-shadow: 0 6px 22px rgba(0, 0, 0, 0.24), 0 1px 4px rgba(0, 0, 0, 0.12);
+  color: var(--wechat-toolbar-text);
+}
+
+.wechat-tool-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  border-radius: 5px;
+  color: #333333;
+  transition: background-color 0.1s ease, color 0.1s ease;
+  position: relative;
+}
+
+.wechat-tool-btn:hover:not(:disabled) {
+  background: var(--wechat-toolbar-hover);
+}
+
+.wechat-tool-btn.active {
+  background: var(--wechat-toolbar-active-bg);
+  color: #07c160;
+}
+
+.wechat-tool-btn.danger:hover:not(:disabled) {
+  background: rgba(250, 81, 81, 0.14);
+  color: #fa5151;
+}
+
+.wechat-tool-btn.confirm {
+  width: auto;
+  padding: 0 11px;
+  gap: 4px;
+  background: #07c160;
+  color: #ffffff;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.wechat-tool-btn.confirm:hover:not(:disabled) {
+  background: #06ad56;
+}
+
+.wechat-divider {
+  width: 1px;
+  height: 16px;
+  background: rgba(0, 0, 0, 0.12);
+  margin: 0 4px;
+  flex-shrink: 0;
+}
+
+/* 通用暗色毛玻璃浮层样式 */
+.glass-panel {
+  background: var(--bg-panel);
+  backdrop-filter: blur(16px);
+  -webkit-backdrop-filter: blur(16px);
+  border: 1px solid var(--border-subtle);
+  box-shadow: var(--shadow-float);
+}
+
+/* 悬浮工具条图标按钮 */
+.tool-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 30px;
+  height: 30px;
+  border-radius: 7px;
+  color: var(--text-primary);
+  transition: background-color 0.12s ease, color 0.12s ease, transform 0.08s ease;
+  position: relative;
+}
+
+.tool-btn:hover:not(:disabled) {
+  background: var(--bg-hover);
+}
+
+.tool-btn:active:not(:disabled) {
+  transform: scale(0.94);
+}
+
+.tool-btn.active {
+  background: var(--bg-active);
+  color: var(--accent);
+}
+
+.tool-btn.primary {
+  background: var(--accent-strong);
+  color: #ffffff;
+}
+
+.tool-btn.primary:hover:not(:disabled) {
+  background: var(--accent);
+}
+
+.tool-btn.danger:hover:not(:disabled) {
+  background: rgba(244, 63, 94, 0.22);
+  color: #fb7185;
+}
+
+.tool-divider {
+  width: 1px;
+  height: 18px;
+  background: var(--border-subtle);
+  margin: 0 3px;
+  flex-shrink: 0;
+}
+
+/* 轻提示气泡 */
+.floating-toast {
+  position: fixed;
+  top: 20px;
+  left: 50%;
+  transform: translateX(-50%);
+  padding: 8px 16px;
+  border-radius: 999px;
+  background: rgba(15, 23, 42, 0.94);
+  border: 1px solid var(--border-accent);
+  color: var(--text-primary);
+  font-size: 13px;
+  font-weight: 500;
+  box-shadow: var(--shadow-float);
+  z-index: 9999;
+  pointer-events: none;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  animation: fadeSlideDown 0.18s ease-out;
+}
+
+@keyframes fadeSlideDown {
+  from {
+    opacity: 0;
+    transform: translate(-50%, -8px);
+  }
+  to {
+    opacity: 1;
+    transform: translate(-50%, 0);
+  }
+}
+
+@keyframes pulseDot {
+  0%, 100% {
+    opacity: 1;
+    transform: scale(1);
+  }
+  50% {
+    opacity: 0.45;
+    transform: scale(0.82);
+  }
+}
+
+/* 细滚动条美化 */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+::-webkit-scrollbar-thumb {
+  background: rgba(148, 163, 184, 0.35);
+  border-radius: 3px;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: rgba(148, 163, 184, 0.55);
+}

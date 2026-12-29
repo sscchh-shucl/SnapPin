@@ -1,4 +1,23 @@
-import type { DetectedWindow, Point, Rect, SelectionHandle } from '@/types';
+import type { CaptureSessionMeta, DetectedWindow, Point, Rect, SelectionHandle } from '@/types';
+
+/** 显示器坐标为桌面物理坐标，选区和光标使用相对于截图左上角的坐标。 */
+export function monitorAt(meta: CaptureSessionMeta, point: Point): Rect {
+  let nearest: Rect = { x: 0, y: 0, width: meta.width, height: meta.height };
+  let minDistance = Infinity;
+  for (const m of meta.monitors) {
+    const x = m.x - meta.virtualX;
+    const y = m.y - meta.virtualY;
+    // 跨屏选区的锚点可能落在显示器间的空白区，此时取最近的可见屏幕。
+    const dx = Math.max(x - point.x, 0, point.x - (x + m.width - 1));
+    const dy = Math.max(y - point.y, 0, point.y - (y + m.height - 1));
+    const distance = dx * dx + dy * dy;
+    if (distance < minDistance) {
+      nearest = { x, y, width: m.width, height: m.height };
+      minDistance = distance;
+    }
+  }
+  return nearest;
+}
 
 /**
  * 将鼠标 CSS 视口坐标精确转换为截屏位图物理像素坐标（兼容多屏混合 DPI）

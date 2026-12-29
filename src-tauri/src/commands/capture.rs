@@ -5,7 +5,7 @@ use chrono::{Local, Utc};
 use std::fs;
 use std::path::PathBuf;
 use std::sync::atomic::Ordering;
-use tauri::{ipc::Response, AppHandle, Emitter, Manager, PhysicalPosition, PhysicalSize, State};
+use tauri::{ipc::Response, AppHandle, Emitter, Manager, State};
 
 /// 异步触发全屏极速截屏并唤起预热叠加层窗口（不阻塞 Windows 快捷键消息循环）
 /// NOTE: 若当前叠加层已处于可见态，再次按下截屏快捷键将安全关闭退出，彻底防止任何情况下桌面被卡住。
@@ -31,10 +31,10 @@ pub fn trigger_capture_async(app: AppHandle) {
         return;
     }
 
-    // 3. 在后台线程完成鼠标所在显示器的极速 BitBlt 采集与窗口边界探测，完全不卡主线程 UI
+    // 3. 在后台线程完成虚拟桌面的极速 BitBlt 采集与窗口边界探测，完全不卡主线程 UI
     std::thread::spawn(move || {
         let capture_res = (|| -> Result<(CaptureSessionMeta, screen_capture::CapturedFrame), String> {
-            let frame = screen_capture::capture_active_monitor()?;
+            let frame = screen_capture::capture_virtual_desktop()?;
             let monitors = screen_capture::enumerate_monitors();
             let windows =
                 window_detector::detect_visible_windows(frame.virtual_x, frame.virtual_y);
@@ -45,6 +45,7 @@ pub fn trigger_capture_async(app: AppHandle) {
                 height: frame.height,
                 virtual_x: frame.virtual_x,
                 virtual_y: frame.virtual_y,
+                cursor: screen_capture::get_cursor_screen_pos(),
                 monitors,
                 windows,
                 timestamp_ms: Utc::now().timestamp_millis(),
@@ -68,26 +69,31 @@ pub fn trigger_capture_async(app: AppHandle) {
                     });
                 }
 
-                // 回到主线程先定位至目标显示器（触发正确 DPI），再按物理像素设定精确尺寸并显示置顶
+                // 在一次 Win32 调用中同时定位和缩放，避免中间尺寸落到不同 DPI 的屏幕上。
                 let app_ui = app.clone();
-                let meta_emit = meta.clone();
                 let _ = app.run_on_main_thread(move || {
                     if let Some(overlay) = app_ui.get_webview_window("capture-overlay") {
-                        let _ = overlay.set_position(PhysicalPosition::new(vx, vy));
-                        let _ = overlay.set_size(PhysicalSize::new(vw, vh));
-                        let _ = overlay.set_always_on_top(true);
-                        let _ = overlay.show();
-                        // 显示后二次确认物理位置与尺寸，避免跨异 DPI 屏首次切换时 Windows 自动缩放偏移
-                        let _ = overlay.set_position(PhysicalPosition::new(vx, vy));
-                        let _ = overlay.set_size(PhysicalSize::new(vw, vh));
-                        let _ = overlay.set_focus();
-
-                        #[cfg(windows)]
-                        if let Ok(hwnd) = overlay.hwnd() {
-                            screen_capture::bring_window_to_foreground(hwnd.0 as isize);
+                        let rect = crate::models::Rect::new(vx, vy, vw as i32, vh as i32);
+                        let result = overlay.hwnd().map_err(|e| e.to_string()).and_then(|hwnd| {
+                            let handle = hwnd.0 as isize;
+                            screen_capture::set_window_physical_rect(handle, rect, true, true)?;
+                            // SetWindowPos 只更新 Win32 可见性，还需同步 Tauri 的窗口标志，确保 hide() 生效。
+                            overlay.show().map_err(|e| e.to_string())?;
+                            // DPI 变化时 Windows 可能应用建议尺寸，仅在发生偏移时重新校正。
+                            let pos = overlay.outer_position().map_err(|e| e.to_string())?;
+                            let size = overlay.inner_size().map_err(|e| e.to_string())?;
+                            if (pos.x, pos.y, size.width, size.height) != (vx, vy, vw, vh) {
+                                screen_capture::set_window_physical_rect(handle, rect, true, true)?;
+                            }
+                            let _ = overlay.set_focus();
+                            screen_capture::bring_window_to_foreground(handle);
+                            overlay.emit("capture:ready", &meta).map_err(|e| e.to_string())
+                        });
+                        if let Err(err) = result {
+                            log::error!("Failed to show capture overlay: {err}");
+                            let _ = overlay.hide();
+                            *app_ui.state::<AppState>().current_capture.write() = None;
                         }
-
-                        let _ = overlay.emit("capture:ready", &meta_emit);
                     }
                     let state = app_ui.state::<AppState>();
                     state.is_capturing.store(false, Ordering::SeqCst);

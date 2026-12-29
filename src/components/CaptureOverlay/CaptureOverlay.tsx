@@ -13,6 +13,7 @@ import {
   getCursorForHandle,
   hitTestDetectedWindow,
   hitTestSelectionHandle,
+  monitorAt,
   normalizeRect,
 } from '@/core/coordinate-mapper';
 import { useAnnotations } from '@/hooks/useAnnotations';
@@ -121,6 +122,11 @@ export const CaptureOverlay: React.FC = () => {
   const resetOverlayState = useCallback(() => {
     lastSessionIdRef.current = null;
     rgbaRef.current = null;
+    sourceCanvasRef.current = null;
+    if (mouseRafRef.current !== null) cancelAnimationFrame(mouseRafRef.current);
+    mouseRafRef.current = null;
+    pendingMouseRef.current = null;
+    setMouseClient({ x: -999, y: -999 });
     setTextDraft(null);
     setOcrResult(null);
     setContextMenu(null);
@@ -145,6 +151,7 @@ export const CaptureOverlay: React.FC = () => {
 
       try {
         const buffer = await getCaptureFrame();
+        if (lastSessionIdRef.current !== incomingMeta.sessionId) return;
         const rgba = new Uint8ClampedArray(buffer);
         const expectedBytes = incomingMeta.width * incomingMeta.height * 4;
         if (rgba.byteLength !== expectedBytes) {
@@ -168,7 +175,6 @@ export const CaptureOverlay: React.FC = () => {
         }
 
         setSelection(null);
-        setHoveredWin(null);
         setContextMenu(null);
         setIsAdjustingEdge(false);
         setDraftAnnotation(null);
@@ -178,8 +184,18 @@ export const CaptureOverlay: React.FC = () => {
         resetAll();
         interactionRef.current = { kind: 'idle' };
         setViewport({ width: window.innerWidth, height: window.innerHeight });
+        const { cursor, virtualX, virtualY, width, height, windows } = incomingMeta;
+        // 大图传输期间鼠标可能已经移到另一块屏幕，优先使用最新的移动事件。
+        const pending = pendingMouseRef.current;
+        const initial = pending
+          ? clientToBitmapPoint(pending.clientX, pending.clientY, window.innerWidth, window.innerHeight, width, height)
+          : { x: (cursor?.[0] ?? 0) - virtualX, y: (cursor?.[1] ?? 0) - virtualY };
+        setMousePixel(initial);
+        setMouseClient({ x: initial.x * window.innerWidth / width, y: initial.y * window.innerHeight / height });
+        setHoveredWin(hitTestDetectedWindow(initial, windows, width, height));
         setMeta(incomingMeta);
       } catch (err) {
+        if (lastSessionIdRef.current !== incomingMeta.sessionId) return;
         lastSessionIdRef.current = null;
         showToast(`读取截屏画面失败：${String(err)}`);
       }
@@ -552,7 +568,7 @@ export const CaptureOverlay: React.FC = () => {
       // Ctrl+A 快速全选整个屏幕
       if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'a' && meta && !ocrResult) {
         e.preventDefault();
-        setSelection({ x: 0, y: 0, width: meta.width, height: meta.height });
+        setSelection(monitorAt(meta, mousePixel));
         return;
       }
 
@@ -648,6 +664,11 @@ export const CaptureOverlay: React.FC = () => {
     textDraft,
   ]);
 
+  const screenBounds = useCallback((point: Point) => {
+    if (!meta) return { x: 0, y: 0, ...viewport };
+    return bitmapRectToCss(monitorAt(meta, point), viewport.width, viewport.height, meta.width, meta.height);
+  }, [meta, viewport]);
+
   // 鼠标按下交互分发（100% 复刻微信选区、右键菜单、重选与绘图手感）
   const handleMouseDown = (e: React.MouseEvent<HTMLDivElement>) => {
     if (!meta) {
@@ -691,9 +712,10 @@ export const CaptureOverlay: React.FC = () => {
 
       if (insideSel) {
         // 微信规则：在选区内右键弹出清爽快捷菜单
+        const bounds = screenBounds(pt);
         setContextMenu({
-          x: Math.min(e.clientX, Math.max(8, viewport.width - 176)),
-          y: Math.min(e.clientY, Math.max(8, viewport.height - 230)),
+          x: Math.min(e.clientX, bounds.x + bounds.width - 176),
+          y: Math.min(e.clientY, bounds.y + bounds.height - 230),
         });
       } else {
         // 微信规则：在选区外右键取消选区，立即重新选择
@@ -973,15 +995,17 @@ export const CaptureOverlay: React.FC = () => {
     });
   };
 
-  const handleMouseUp = () => {
+  const handleMouseUp = (e: React.MouseEvent<HTMLDivElement>) => {
     const mode = interactionRef.current;
     interactionRef.current = { kind: 'idle' };
     setIsAdjustingEdge(false);
 
-    if (mode.kind === 'creating-selection') {
-      if (!selection && hoveredWin) {
-        setSelection(hoveredWin.rect);
-      }
+    if (mode.kind === 'creating-selection' && meta) {
+      // 快速跨屏拖选时，最后一次 mousemove 可能尚未绘制。
+      const end = clientToBitmapPoint(e.clientX, e.clientY, viewport.width, viewport.height, meta.width, meta.height);
+      const rect = normalizeRect(mode.start, end, meta.width, meta.height);
+      const hit = hitTestDetectedWindow(end, meta.windows, meta.width, meta.height);
+      setSelection(rect.width >= 4 || rect.height >= 4 ? rect : hit?.rect ?? null);
       return;
     }
 
@@ -1016,31 +1040,25 @@ export const CaptureOverlay: React.FC = () => {
 
   // 微信风格工具栏定位：默认右对齐紧贴选区下方；底部不够翻至选区上方；上下都满屏时收入选区右下角内部
   const toolbarLayout = useMemo(() => {
-    if (!cssSelection) return null;
+    if (!cssSelection || !selection) return null;
+    const bounds = screenBounds({
+      x: selection.x + selection.width - 1,
+      y: selection.y + selection.height - 1,
+    });
     const estWidth = 620;
     const estHeight = 84;
     const margin = 8;
-    const x = Math.max(
-      margin,
-      Math.min(viewport.width - estWidth - margin, cssSelection.x + cssSelection.width - estWidth),
-    );
-
-    const spaceBelow = viewport.height - (cssSelection.y + cssSelection.height);
-    const spaceAbove = cssSelection.y;
-
-    if (spaceBelow >= estHeight + margin) {
-      return { x, y: cssSelection.y + cssSelection.height + margin, placeAbove: false };
+    const right = Math.min(bounds.x + bounds.width - margin, cssSelection.x + cssSelection.width);
+    const bottom = Math.min(bounds.y + bounds.height, cssSelection.y + cssSelection.height);
+    const x = Math.max(bounds.x + margin, right - estWidth);
+    if (bounds.y + bounds.height - bottom >= estHeight + margin) {
+      return { x, y: Math.max(bounds.y, bottom) + margin, placeAbove: false };
     }
-    if (spaceAbove >= estHeight + margin) {
+    if (cssSelection.y - bounds.y >= estHeight + margin) {
       return { x, y: cssSelection.y - estHeight - margin, placeAbove: true };
     }
-    // 全屏截图场景：优雅内嵌在选区右下角内侧
-    return {
-      x: Math.max(margin, cssSelection.x + cssSelection.width - estWidth - 12),
-      y: Math.max(margin, cssSelection.y + cssSelection.height - estHeight - 12),
-      placeAbove: true,
-    };
-  }, [cssSelection, viewport.height, viewport.width]);
+    return { x, y: Math.max(bounds.y + margin, bottom - estHeight - margin), placeAbove: true };
+  }, [cssSelection, selection, screenBounds]);
 
   // 尺寸气泡定位：紧贴选区左上角上方，顶部空间不足时自动收入左上角内侧（与微信一致）
   const sizeBadgePos = useMemo(() => {
@@ -1051,12 +1069,15 @@ export const CaptureOverlay: React.FC = () => {
         ? bitmapRectToCss(hoveredWin.rect, viewport.width, viewport.height, meta.width, meta.height)
         : null;
     if (!target) return null;
-    const insideTop = target.y < 30;
+    const anchor = selection ?? hoveredWin?.rect;
+    if (!anchor) return null;
+    const bounds = screenBounds(anchor);
+    const insideTop = target.y < bounds.y + 30;
     return {
-      left: Math.max(6, target.x),
-      top: insideTop ? target.y + 6 : target.y - 26,
+      left: Math.max(bounds.x + 6, Math.min(target.x, bounds.x + bounds.width - 140)),
+      top: Math.min(bounds.y + bounds.height - 30, insideTop ? Math.max(bounds.y, target.y) + 6 : target.y - 26),
     };
-  }, [cssSelection, hoveredWin, meta, viewport.height, viewport.width]);
+  }, [cssSelection, hoveredWin, meta, viewport.height, viewport.width, screenBounds, selection]);
 
   // 未选区时、拉框时以及拖动 8 向角点调整选区时均显示像素放大镜（微信同款）
   const showMagnifier =
@@ -1173,8 +1194,7 @@ export const CaptureOverlay: React.FC = () => {
           pixelY={mousePixel.y}
           clientX={mouseClient.x}
           clientY={mouseClient.y}
-          viewportWidth={viewport.width}
-          viewportHeight={viewport.height}
+          bounds={screenBounds(mousePixel)}
           colorMode={colorMode}
           activeSelection={selection}
         />

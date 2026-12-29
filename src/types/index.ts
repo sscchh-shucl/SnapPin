@@ -36,6 +36,7 @@ export interface CaptureSessionMeta {
   height: number;
   virtualX: number;
   virtualY: number;
+  cursor: [number, number] | null;
   monitors: MonitorInfo[];
   windows: DetectedWindow[];
   timestampMs: number;

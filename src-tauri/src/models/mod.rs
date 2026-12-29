@@ -68,6 +68,7 @@ pub struct CaptureSessionMeta {
     pub height: u32,
     pub virtual_x: i32,
     pub virtual_y: i32,
+    pub cursor: Option<(i32, i32)>,
     pub monitors: Vec<MonitorInfo>,
     pub windows: Vec<DetectedWindow>,
     pub timestamp_ms: i64,

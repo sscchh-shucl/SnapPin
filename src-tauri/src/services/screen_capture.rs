@@ -7,14 +7,14 @@ use windows::Win32::{
     Foundation::{BOOL, HWND, LPARAM, POINT, RECT},
     Graphics::Gdi::{
         BitBlt, CreateCompatibleBitmap, CreateCompatibleDC, CreateDIBSection, DeleteDC,
-        DeleteObject, EnumDisplayMonitors, GetDC, GetDIBits, GetMonitorInfoW, MonitorFromPoint,
+        DeleteObject, EnumDisplayMonitors, GetDC, GetDIBits, GetMonitorInfoW,
         ReleaseDC, SelectObject, BITMAPINFO, BITMAPINFOHEADER, BI_RGB, DIB_RGB_COLORS, HBITMAP,
-        HDC, HMONITOR, MONITORINFOEXW, MONITOR_DEFAULTTONEAREST, SRCCOPY,
+        HDC, HMONITOR, MONITORINFOEXW, SRCCOPY,
     },
     UI::{
         HiDpi::{GetDpiForMonitor, MDT_EFFECTIVE_DPI},
         WindowsAndMessaging::{
-            BringWindowToTop, GetCursorInfo, GetCursorPos, GetSystemMetrics, SetForegroundWindow,
+            BringWindowToTop, GetCursorInfo, GetSystemMetrics, SetForegroundWindow,
             SetWindowDisplayAffinity, SetWindowPos, CURSORINFO, CURSOR_SHOWING, HWND_TOPMOST,
             SM_CXVIRTUALSCREEN, SM_CYVIRTUALSCREEN, SM_XVIRTUALSCREEN, SM_YVIRTUALSCREEN,
             SWP_NOACTIVATE, SWP_SHOWWINDOW, WDA_EXCLUDEFROMCAPTURE, WDA_NONE,
@@ -93,33 +93,10 @@ pub fn enumerate_monitors() -> Vec<MonitorInfo> {
     monitors
 }
 
-/// 获取鼠标当前所在显示器的物理像素边界（多屏/异构 DPI/竖屏场景下与微信截屏行为完全一致）
+/// 一次冻结整个虚拟桌面，所有显示器共用同一物理像素原点。
 #[cfg(windows)]
-pub fn get_active_monitor_rect() -> Rect {
-    unsafe {
-        let mut pt = POINT::default();
-        if GetCursorPos(&mut pt).is_ok() {
-            let hmon = MonitorFromPoint(pt, MONITOR_DEFAULTTONEAREST);
-            let mut info = MONITORINFOEXW::default();
-            info.monitorInfo.cbSize = size_of::<MONITORINFOEXW>() as u32;
-            if GetMonitorInfoW(hmon, &mut info.monitorInfo as *mut _ as *mut _).as_bool() {
-                let rc = info.monitorInfo.rcMonitor;
-                let rect = Rect::new(rc.left, rc.top, rc.right - rc.left, rc.bottom - rc.top);
-                if rect.is_valid() {
-                    return rect;
-                }
-            }
-        }
-        get_virtual_screen_rect()
-    }
-}
-
-/// 极速抓取鼠标当前所在显示器的完整物理像素画面（GDI BitBlt -> 32bit Top-Down RGBA）
-/// NOTE: 相比跨越多个异构 DPI 显示器的单个超大透明窗口，按当前活动显示器采集能彻底消除
-/// Windows 11 跨异 DPI 屏的 WM_DPICHANGED 抖动死锁，同时将帧体积与传输耗时降低 3~4 倍。
-#[cfg(windows)]
-pub fn capture_active_monitor() -> Result<CapturedFrame, String> {
-    let rect = get_active_monitor_rect();
+pub fn capture_virtual_desktop() -> Result<CapturedFrame, String> {
+    let rect = get_virtual_screen_rect();
     let rgba = capture_region_rgba(rect)?;
     Ok(CapturedFrame {
         width: rect.width as u32,
@@ -476,15 +453,20 @@ mod tests {
     use super::*;
 
     #[test]
-    fn test_monitor_topology_and_active_rect() {
+    fn test_virtual_desktop_covers_all_monitors() {
         let monitors = enumerate_monitors();
         assert!(!monitors.is_empty(), "应至少枚举到 1 个显示器");
-        let active = get_active_monitor_rect();
-        assert!(active.is_valid(), "活动显示器物理边界应为正宽高");
-        // 若当前测试进程运行在交互式桌面则顺带实测采集，若运行在隔离后台桌面则安全跳过 BitBlt 断言
-        if let Ok(frame) = capture_active_monitor() {
-            assert_eq!(frame.width, active.width as u32);
-            assert_eq!(frame.height, active.height as u32);
+        let desktop = get_virtual_screen_rect();
+        assert!(desktop.is_valid());
+        for m in monitors {
+            assert!(m.x >= desktop.x && m.y >= desktop.y);
+            assert!(m.x + m.width <= desktop.right());
+            assert!(m.y + m.height <= desktop.bottom());
+        }
+        if let Ok(frame) = capture_virtual_desktop() {
+            assert_eq!((frame.virtual_x, frame.virtual_y), (desktop.x, desktop.y));
+            assert_eq!(frame.width, desktop.width as u32);
+            assert_eq!(frame.height, desktop.height as u32);
             assert_eq!(
                 frame.rgba.len(),
                 (frame.width as usize) * (frame.height as usize) * 4

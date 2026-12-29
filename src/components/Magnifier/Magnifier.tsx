@@ -12,8 +12,7 @@ interface MagnifierProps {
   pixelY: number;
   clientX: number;
   clientY: number;
-  viewportWidth: number;
-  viewportHeight: number;
+  bounds: Rect;
   colorMode: ColorFormatMode;
   activeSelection?: Rect | null;
 }
@@ -37,8 +36,7 @@ export const Magnifier: React.FC<MagnifierProps> = ({
   pixelY,
   clientX,
   clientY,
-  viewportWidth,
-  viewportHeight,
+  bounds,
   colorMode,
   activeSelection,
 }) => {
@@ -114,12 +112,12 @@ export const Magnifier: React.FC<MagnifierProps> = ({
 
   const offset = 18;
   const left =
-    clientX + offset + PANEL_W > viewportWidth
-      ? Math.max(6, clientX - offset - PANEL_W)
+    clientX + offset + PANEL_W > bounds.x + bounds.width
+      ? Math.max(bounds.x + 6, clientX - offset - PANEL_W)
       : clientX + offset;
   const top =
-    clientY + offset + PANEL_H > viewportHeight
-      ? Math.max(6, clientY - offset - PANEL_H)
+    clientY + offset + PANEL_H > bounds.y + bounds.height
+      ? Math.max(bounds.y + 6, clientY - offset - PANEL_H)
       : clientY + offset;
 
   return (

@@ -111,17 +111,12 @@ export const CaptureOverlay: React.FC = () => {
     toastTimerRef.current = window.setTimeout(() => setToast(null), duration);
   }, []);
 
-  const clearOverlayCanvas = useCallback(() => {
-    const canvas = displayCanvasRef.current;
-    if (canvas) {
-      const ctx = canvas.getContext('2d');
-      ctx?.clearRect(0, 0, canvas.width, canvas.height);
-    }
-  }, []);
-
   const resetOverlayState = useCallback(() => {
     lastSessionIdRef.current = null;
     rgbaRef.current = null;
+    // 隐藏窗口不会销毁 WebView，清空尺寸以释放两张全屏位图的像素缓冲。
+    if (sourceCanvasRef.current) sourceCanvasRef.current.width = 0;
+    if (displayCanvasRef.current) displayCanvasRef.current.width = 0;
     sourceCanvasRef.current = null;
     if (mouseRafRef.current !== null) cancelAnimationFrame(mouseRafRef.current);
     mouseRafRef.current = null;
@@ -133,8 +128,10 @@ export const CaptureOverlay: React.FC = () => {
     setSelection(null);
     setHoveredWin(null);
     setMeta(null);
-    clearOverlayCanvas();
-  }, [clearOverlayCanvas]);
+    setDraftAnnotation(null);
+    interactionRef.current = { kind: 'idle' };
+    resetAll();
+  }, [resetAll]);
 
   const resetAndHideOverlay = useCallback(async () => {
     resetOverlayState();
@@ -523,6 +520,8 @@ export const CaptureOverlay: React.FC = () => {
   // 键盘快捷键（完全对齐微信 PC 截屏习惯）
   useEffect(() => {
     const onKeyDown = (e: KeyboardEvent) => {
+      // 输入法选词期间由输入法处理回车、Esc 等按键。
+      if (e.isComposing || e.keyCode === 229) return;
       if (textDraft) {
         if (e.key === 'Escape') {
           e.preventDefault();
@@ -759,6 +758,8 @@ export const CaptureOverlay: React.FC = () => {
     const insideSelection = handle === 'move';
     if (insideSelection && ann.activeTool !== 'select') {
       if (ann.activeTool === 'text') {
+        // 阻止画布在 mousedown 默认动作中夺回焦点，否则新建的输入框会立即失焦并提交空内容。
+        e.preventDefault();
         setTextDraft({ x: pt.x, y: pt.y, text: '' });
         return;
       }
@@ -1225,6 +1226,7 @@ export const CaptureOverlay: React.FC = () => {
             fontSize: (ann.style.fontSize / meta.height) * viewport.height,
             fontWeight: 600,
             outline: 'none',
+            userSelect: 'text',
             resize: 'both',
             zIndex: 80,
           }}

@@ -2,7 +2,7 @@
 
 SnapPin 是一款结合 **微信 PC 截屏操作习惯** 与 **PixPin 进阶效率能力** 的轻量级 Windows 桌面工具，采用 **Tauri 2（Rust 原生底层 + React + TypeScript）** 架构，安装包仅约 `2.7 MiB`，闲置内存约 `26 MB`。
 
-[下载 Windows x64 安装包（v0.1.0）](https://github.com/sscchh-shucl/SnapPin/releases/download/v0.1.0/SnapPin_0.1.0_x64-setup.exe) · [查看所有版本](https://github.com/sscchh-shucl/SnapPin/releases)
+[下载 Windows x64 安装包（v0.1.1）](https://github.com/sscchh-shucl/SnapPin/releases/download/v0.1.1/SnapPin_0.1.1_x64-setup.exe) · [查看所有版本](https://github.com/sscchh-shucl/SnapPin/releases)
 
 ## 核心功能
 
@@ -94,7 +94,7 @@ cd src-tauri; cargo test
 
 ## 自动发布（GitHub Actions）
 
-项目已内置 [.github/workflows/release.yml](.github/workflows/release.yml)：推送 `v*` 标签（如 `git tag v0.1.0 && git push origin v0.1.0`）后会自动在云端构建并发布 `SnapPin_*_x64-setup.exe` 到 GitHub Releases。
+项目已内置 [.github/workflows/release.yml](.github/workflows/release.yml)：推送 `v*` 标签（如 `git tag v0.1.1 && git push origin v0.1.1`）后会自动在云端构建并发布 `SnapPin_*_x64-setup.exe` 到 GitHub Releases。
 
 ## 开源协议
 

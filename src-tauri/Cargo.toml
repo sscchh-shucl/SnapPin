@@ -1,6 +1,6 @@
 [package]
 name = "snappin"
-version = "0.1.0"
+version = "0.1.1"
 description = "面向 Windows 的极速实时截图、标注、贴图、录屏与离线 OCR 效率工具"
 authors = ["SnapPin"]
 edition = "2021"
